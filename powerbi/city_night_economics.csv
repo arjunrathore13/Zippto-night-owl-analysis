@@ -1,0 +1,5 @@
+city,night_orders,night_enabled_stores,nights,orders_per_store_night,contribution_per_order,contribution_before_store_cost,break_even_orders_per_store_night
+Hyderabad,5061,4,56,22.6,-52.14,49.65,46.3
+Gurugram,5239,4,56,23.4,-50.65,47.68,48.2
+Mumbai,8973,4,56,40.1,-9.41,48.01,47.9
+Bengaluru,10070,4,56,45.0,-1.77,49.39,46.6

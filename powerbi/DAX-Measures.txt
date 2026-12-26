@@ -1,0 +1,275 @@
+====================================================================
+Zippto Night Owl — DAX Measures (copy-paste)
+====================================================================
+Table names assumed exactly as imported from CSV:
+  fact_orders_clean, dim_store, dim_city, dim_date,
+  night_store_cost, experiment_customer, experiment_summary,
+  margin_waterfall, city_night_economics, cleaning_funnel
+
+HOW TO ADD: Power BI Desktop -> Modeling tab -> New measure ->
+paste one measure -> Enter. Repeat. (Ya kisi table par right-click
+-> New measure.) Saare measures fact_orders_clean table mein rakho,
+experiment wale experiment_customer mein — waise kahin bhi rakho,
+DAX table se bandha nahi hota, ye sirf safai ke liye hai.
+
+--------------------------------------------------------------------
+SLICER LOGIC — pehle ye samjho (sabse important)
+--------------------------------------------------------------------
+Do tarah ke measures hain:
+
+1) BASE measures (bina "SL" wale): slicers ko respect karte hain.
+   City slicer (dim_city[city]), Period slicer
+   (fact_orders_clean[period]), Since Launch slicer
+   (fact_orders_clean[since_launch]) — jo select karoge wahi dikhega.
+   Trend chart aur exploration ke liye ye use karo.
+
+2) "SL" measures (Since Launch): inme since_launch = TRUE measure
+   ke andar hi force kiya gaya hai (CALCULATE ... = TRUE).
+   Ye Since Launch slicer ko OVERRIDE karte hain, lekin City
+   slicer ko respect karte hain. Headline KPI cards ke liye yehi
+   use karo, taaki card hamesha Q2-Q9 wale jawab dikhaye,
+   slicer galti se badal bhi jaye toh number na bigde.
+
+RULE: KPI cards + 12-answer verification = SL measures.
+      Charts jahan tum khud explore karna chahte ho = base measures
+      + page par Since Launch slicer = TRUE set karke rakho.
+
+CITY SLICER kahan se lo: dim_city[city] se. Relationship chain:
+dim_city -> dim_store -> fact_orders_clean aur
+dim_city -> dim_store -> night_store_cost, isliye city select
+karte hi orders AUR store cost dono usi city ke reh jate hain.
+fact_orders_clean[city] se slicer MAT lo — wo night_store_cost ko
+filter nahi karega aur margin galat ho jayega.
+
+PERIOD slicer: fact_orders_clean[period] (Night/Day).
+Ye night_store_cost ko filter nahi karta (us table mein period
+hai hi nahi) — isliye Contribution measure ke andar logic hai:
+period = Day select ho toh store cost 0. Neeche dekho.
+
+====================================================================
+1. BASE MEASURES (slicer-respecting)
+====================================================================
+
+Total Orders = COUNTROWS ( fact_orders_clean )
+
+Night Orders =
+CALCULATE ( [Total Orders], fact_orders_clean[period] = "Night" )
+
+Day Orders =
+CALCULATE ( [Total Orders], fact_orders_clean[period] = "Day" )
+
+Night Share % = DIVIDE ( [Night Orders], [Total Orders] )
+
+GMV = SUM ( fact_orders_clean[gmv] )
+
+Net GMV = SUM ( fact_orders_clean[net_gmv] )
+
+Refunds = SUM ( fact_orders_clean[refund_amount] )
+
+Refund Rate % = DIVIDE ( [Refunds], [GMV] )
+
+AOV = DIVIDE ( [GMV], [Total Orders] )
+
+On-Time Orders =
+CALCULATE ( [Total Orders], fact_orders_clean[on_time] = TRUE )
+
+On-Time % = DIVIDE ( [On-Time Orders], [Total Orders] )
+
+Net Revenue = SUM ( fact_orders_clean[net_revenue] )
+
+Rider Cost = SUM ( fact_orders_clean[rider_cost] )
+
+Packaging Cost = SUM ( fact_orders_clean[packaging_cost] )
+
+-- Night store cost: city slicer dim_store ke through aata hai,
+-- date slicer dim_date ke through. Period = Day ho toh 0,
+-- kyunki store cost sirf raat ka kharcha hai.
+Night Store Cost =
+IF (
+    SELECTEDVALUE ( fact_orders_clean[period] ) = "Day",
+    0,
+    SUM ( night_store_cost[store_cost] )
+)
+
+-- Contribution: net revenue - rider - packaging - night store cost
+-- (questions.md ki definition; refunds isme NAHI ghataaye gaye)
+Contribution =
+    [Net Revenue] - [Rider Cost] - [Packaging Cost] - [Night Store Cost]
+
+Contribution per Order = DIVIDE ( [Contribution], [Total Orders] )
+
+====================================================================
+2. SINCE-LAUNCH (SL) MEASURES — KPI cards ke liye
+   (since_launch = TRUE andar force hai; city slicer chalta hai)
+====================================================================
+
+Total Orders SL =
+CALCULATE ( [Total Orders], fact_orders_clean[since_launch] = TRUE )
+
+Night Orders SL =
+CALCULATE ( [Night Orders], fact_orders_clean[since_launch] = TRUE )
+
+Night Share % SL = DIVIDE ( [Night Orders SL], [Total Orders SL] )
+
+Net GMV SL =
+CALCULATE ( [Net GMV], fact_orders_clean[since_launch] = TRUE )
+
+AOV Night SL =
+CALCULATE ( [AOV],
+    fact_orders_clean[since_launch] = TRUE,
+    fact_orders_clean[period] = "Night" )
+
+AOV Day SL =
+CALCULATE ( [AOV],
+    fact_orders_clean[since_launch] = TRUE,
+    fact_orders_clean[period] = "Day" )
+
+On-Time % Night SL =
+CALCULATE ( [On-Time %],
+    fact_orders_clean[since_launch] = TRUE,
+    fact_orders_clean[period] = "Night" )
+
+On-Time % Day SL =
+CALCULATE ( [On-Time %],
+    fact_orders_clean[since_launch] = TRUE,
+    fact_orders_clean[period] = "Day" )
+
+Refund Rate % Night SL =
+CALCULATE ( [Refund Rate %],
+    fact_orders_clean[since_launch] = TRUE,
+    fact_orders_clean[period] = "Night" )
+
+Refund Rate % Day SL =
+CALCULATE ( [Refund Rate %],
+    fact_orders_clean[since_launch] = TRUE,
+    fact_orders_clean[period] = "Day" )
+
+-- Contribution Night SL: store cost alag se ghataaya hai taaki
+-- period filter ke saath koi confusion na ho. City slicer
+-- night_store_cost ko dim_store se filter karta hai, isliye
+-- Hyderabad select karne par sirf Hyderabad ke 4 stores ka
+-- cost (4 x 56 x 2300 = 5,14,400) ghatega. Yahi Q7 hai.
+Contribution Night SL =
+    CALCULATE ( [Net Revenue] - [Rider Cost] - [Packaging Cost],
+        fact_orders_clean[since_launch] = TRUE,
+        fact_orders_clean[period] = "Night" )
+        - SUM ( night_store_cost[store_cost] )
+
+Contribution per Night Order SL =
+DIVIDE ( [Contribution Night SL], [Night Orders SL] )
+
+Contribution Day SL =
+CALCULATE ( [Net Revenue] - [Rider Cost] - [Packaging Cost],
+    fact_orders_clean[since_launch] = TRUE,
+    fact_orders_clean[period] = "Day" )
+
+Contribution per Day Order SL =
+DIVIDE ( [Contribution Day SL],
+    CALCULATE ( [Total Orders],
+        fact_orders_clean[since_launch] = TRUE,
+        fact_orders_clean[period] = "Day" ) )
+
+-- Night repeat rate (Q8): kam se kam 1 night order wale customers
+-- mein se 2+ night orders wale kitne %.
+Night Repeat Rate % =
+VAR CustOrders =
+    ADDCOLUMNS (
+        VALUES ( fact_orders_clean[customer_id] ),
+        "@NightOrders",
+            CALCULATE (
+                COUNTROWS ( fact_orders_clean ),
+                fact_orders_clean[period] = "Night",
+                fact_orders_clean[since_launch] = TRUE
+            )
+    )
+VAR WithOne = COUNTROWS ( FILTER ( CustOrders, [@NightOrders] >= 1 ) )
+VAR WithTwo = COUNTROWS ( FILTER ( CustOrders, [@NightOrders] >= 2 ) )
+RETURN
+    DIVIDE ( WithTwo, WithOne )
+
+====================================================================
+3. EXPERIMENT MEASURES (experiment_customer table mein rakho)
+   Note: city slicer is table ko dim_city -> experiment_customer
+   relationship se filter karega (customer ki home city).
+   Poora experiment dekhna ho toh city slicer clear rakho.
+====================================================================
+
+Assigned Users = COUNTROWS ( experiment_customer )
+
+Experiment Night Orders =
+SUM ( experiment_customer[night_orders_since_launch] )
+
+Orders per Assigned User =
+DIVIDE ( [Experiment Night Orders], [Assigned Users] )
+
+Experiment Lift % =
+VAR FreeDelivery =
+    CALCULATE ( [Orders per Assigned User],
+        experiment_customer[experiment_group] = "free_delivery" )
+VAR Control =
+    CALCULATE ( [Orders per Assigned User],
+        experiment_customer[experiment_group] = "control" )
+RETURN
+    DIVIDE ( FreeDelivery, Control ) - 1
+
+====================================================================
+4. CITY NIGHT ECONOMICS (Page 3 ke liye)
+   city_night_economics table se seedha column use kar sakte ho,
+   ya ye measures banao taaki city slicer ke saath chalein:
+====================================================================
+
+Orders per Store-Night =
+DIVIDE (
+    [Night Orders SL],
+    SUMX ( VALUES ( dim_store[store_id] ),
+        IF (
+            CALCULATE ( SELECTEDVALUE ( dim_store[night_enabled] ) ) = TRUE,
+            56,
+            0
+        ) )
+)
+
+-- Break-even line ke liye constant measure (chart mein
+-- constant line ki jagah ye measure daal sakte ho):
+Break-Even Orders per Store-Night = 47
+
+====================================================================
+5. NUMBER FORMATS (Measure select karke Measure tools tab se)
+====================================================================
+Total Orders / Night Orders / Assigned Users : #,##0
+Net GMV / GMV / Contribution                 : ₹#,##0
+AOV / Contribution per Order                 : ₹#,##0.00
+Night Share % / On-Time % / Refund Rate % /
+Night Repeat Rate % / Experiment Lift %      : 0.00%
+Orders per Assigned User                     : 0.0000
+
+Note: Indian numbering (lakh/crore commas, jaise 3,21,23,772)
+Power BI ke default format mein nahi aata; #,##0 western grouping
+(32,123,772) dega. Card par "Display units = Millions" ya
+custom format ₹#,##0,," Cr" jaisa kuch use kar sakte ho, warna
+western grouping hi chalegi — value sahi rahegi, sirf comma ki
+jagah alag hogi. Judge ko value se matlab hai.
+
+====================================================================
+6. EXPECTED VALUES (koi slicer select nahi, SL measures)
+====================================================================
+Total Orders (base, saare 16 hafte)   316,981
+Total Orders SL                       173,726
+Night Orders SL                       29,343
+Night Share % SL                      16.89%
+Net GMV SL (total)                    ₹95,121,024.41
+  Bengaluru                           ₹32,123,771.74
+  Mumbai                              ₹29,164,027.49
+  Gurugram                            ₹17,017,372.66
+  Hyderabad                           ₹16,815,852.52
+AOV Night SL / Day SL                 ₹475.08 / ₹575.30
+On-Time % Night SL / Day SL           80.31% / 66.58%
+Contribution per Night Order SL       -₹21.52
+Contribution per Day Order SL         +₹97.17
+Night Repeat Rate %                   85.72%
+Refund Rate % Night SL / Day SL       2.72% / 1.81%
+Orders per Assigned User              free 0.7467 / control 0.6501
+Experiment Lift %                     +14.85%
+City night margin/order               Hyderabad -₹52.14 (sabse bura)
+                                      Gurugram -₹50.65, Mumbai -₹9.41,
+                                      Bengaluru -₹1.77
