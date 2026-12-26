@@ -1,0 +1,9 @@
+period,category,sort_order,amount_per_order
+Night,Net Revenue,1,113.71
+Night,Rider Cost,2,-58.0
+Night,Packaging,3,-7.0
+Night,Night Store Cost,4,-70.23
+Day,Net Revenue,1,138.99
+Day,Rider Cost,2,-34.81
+Day,Packaging,3,-7.0
+Day,Night Store Cost,4,0.0
