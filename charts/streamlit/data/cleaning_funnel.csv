@@ -1,0 +1,5 @@
+stage,rows,sort_order
+Raw rows,340249,1
+"After duplicate removal (-3,702)",336547,2
+After test order removal (-900),335647,3
+Delivered orders (final),316981,4
