@@ -15,3 +15,4 @@ Night delivery (00:00–04:00 IST) profitability analysis: 316,981 cleaned deliv
 
 ## Tools
 Python (pandas), SQL, Excel, Power BI
+<img width="1916" height="843" alt="image" src="https://github.com/user-attachments/assets/03505b02-f4cb-4a97-961b-a763d3d4ea94" />
